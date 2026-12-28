@@ -10,6 +10,7 @@ resolves names at all.
 
 import importlib
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -201,3 +202,37 @@ async def test_recall_session_scope_never_resolves_dataset_names(owned, user, mo
     )
 
     assert results == [session_hit]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["graph", "code"])
+async def test_recall_single_dataset_name_resolves_as_one_name(owned, user, monkeypatch, scope):
+    target = dataset("reports")
+    owned.extend([dataset("report"), target])
+    permitted = AsyncMock(return_value=[target])
+    search = AsyncMock(return_value=[])
+    monkeypatch.setattr(existing_mod, "get_specific_user_permission_datasets", permitted)
+    monkeypatch.setattr(inner_search_mod, "authorized_search", search)
+    monkeypatch.setattr(recall_mod, "set_session_user_context_variable", AsyncMock())
+
+    await recall_mod.recall("query", scope=scope, datasets="reports", user=user, only_context=True)
+
+    permitted.assert_awaited_once_with(user.id, "read", [target.id])
+    assert search.await_args.kwargs["dataset_ids"] == [target.id]
+
+
+@pytest.mark.asyncio
+async def test_recall_missing_single_dataset_reports_whole_name(owned, user):
+    with pytest.raises(DatasetNotFoundError, match="'missing'"):
+        await recall_mod.recall("query", scope="code", datasets="missing", user=user)
+
+
+@pytest.mark.asyncio
+async def test_recall_forwards_single_dataset_as_a_list(user, monkeypatch):
+    client = SimpleNamespace(recall=AsyncMock(return_value=[]))
+    serve_state = importlib.import_module("cognee.api.v1.serve.state")
+    monkeypatch.setattr(serve_state, "get_remote_client", lambda: client)
+
+    await recall_mod.recall("query", datasets="reports", user=user)
+
+    assert client.recall.await_args.kwargs["datasets"] == ["reports"]

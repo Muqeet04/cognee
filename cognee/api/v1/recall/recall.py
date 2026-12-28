@@ -621,7 +621,7 @@ async def recall(
     query_text: str,
     query_type: SearchType | None = None,
     *,
-    datasets: list[str] | None = None,
+    datasets: str | list[str] | None = None,
     dataset_ids: list[UUID] | None = None,
     top_k: int = 15,
     auto_route: bool = True,
@@ -712,7 +712,7 @@ async def recall(
     Args:
         query_text: Natural-language query.
         query_type: Search strategy. When provided, the router is bypassed.
-        datasets: Dataset names to search within. Names resolve only among the
+        datasets: A dataset name or list of names. Names resolve only among the
             datasets the current user owns in the current tenant; pass
             ``dataset_ids`` for datasets shared with you. When the graph or code
             lane runs, a name that resolves to nothing raises
@@ -836,6 +836,8 @@ async def recall(
     """
     # Before any lane or the remote branch: a blank session id is no session.
     session_id = normalize_session_id(session_id)
+    if isinstance(datasets, str):
+        datasets = [datasets]
     # 3: the warning skips this frame and @telemetry_on_error's wrapper.
     query_type = resolve_deprecated_search_type(query_type, stacklevel=3)
     # Before the remote branch, so a call is refused the same way locally and under
